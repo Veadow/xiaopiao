@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文字发送器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #17191f;
+      --muted: #647084;
+      --border: #d9dee8;
+      --accent: #0f766e;
+      --accent-dark: #0b5f59;
+      --danger: #b42318;
+      --success: #067647;
+      --focus: rgba(15, 118, 110, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+    }
+
+    main {
+      width: min(760px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 28px;
+      box-shadow: 0 16px 50px rgba(20, 28, 45, 0.08);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 10px;
+      font-weight: 650;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      resize: vertical;
+      padding: 14px 15px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      background: #fff;
+      font: inherit;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--focus);
+    }
+
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 22px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 8px;
+      padding: 0 18px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    button:hover {
+      background: var(--accent-dark);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.62;
+      transform: none;
+    }
+
+    .target {
+      color: var(--muted);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .status {
+      min-height: 46px;
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fbfcfe;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .status.success {
+      border-color: rgba(6, 118, 71, 0.26);
+      background: #ecfdf3;
+      color: var(--success);
+    }
+
+    .status.error {
+      border-color: rgba(180, 35, 24, 0.24);
+      background: #fef3f2;
+      color: var(--danger);
+    }
+
+    @media (max-width: 520px) {
+      main {
+        width: min(100% - 24px, 760px);
+        padding: 24px 0;
+      }
+
+      .panel {
+        padding: 20px;
+      }
+
+      .actions,
+      .meta {
+        display: block;
+      }
+
+      button {
+        width: 100%;
+        margin-bottom: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="panel" aria-labelledby="page-title">
+      <h1 id="page-title">文字发送器</h1>
+      <p class="subtitle">输入文字后，页面会将内容发送到预设的固定 IP 地址。</p>
+
+      <form id="send-form">
+        <label for="message">要发送的文字</label>
+        <textarea id="message" name="message" maxlength="5000" placeholder="在这里输入文字..." required></textarea>
+
+        <div class="meta">
+          <span id="counter">0 / 5000</span>
+          <span>请求方式：POST JSON</span>
+        </div>
+
+        <div class="actions">
+          <button id="send-button" type="submit">发送文字</button>
+          <span class="target" id="target-text"></span>
+        </div>
+      </form>
+
+      <div class="status" id="status" role="status" aria-live="polite">等待输入。</div>
+    </section>
+  </main>
+
+  <script>
+    /*
+      修改这里即可绑定你的固定 IP 服务地址。
+      目标服务需要允许浏览器跨域请求，并能接收 JSON：
+      { "text": "...", "sentAt": "2026-06-19T..." }
+    */
+    const TARGET_URL = "https://spatial-murphy-athletic-ralph.trycloudflare.com/message";
+    const CLIENT_SECRET = "7ccd733d1b764fe090c3c58794b0a9fa890bdee1ef6e4b05baf6d52bcd43e002";
+
+    const form = document.querySelector("#send-form");
+    const messageInput = document.querySelector("#message");
+    const sendButton = document.querySelector("#send-button");
+    const statusBox = document.querySelector("#status");
+    const counter = document.querySelector("#counter");
+    const targetText = document.querySelector("#target-text");
+
+    targetText.textContent = `目标地址：${TARGET_URL}`;
+
+    function setStatus(message, type) {
+      statusBox.textContent = message;
+      statusBox.className = type ? `status ${type}` : "status";
+    }
+
+    function updateCounter() {
+      counter.textContent = `${messageInput.value.length} / ${messageInput.maxLength}`;
+    }
+
+    messageInput.addEventListener("input", updateCounter);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const text = messageInput.value.trim();
+      if (!text) {
+        setStatus("请输入要发送的文字。", "error");
+        messageInput.focus();
+        return;
+      }
+
+      sendButton.disabled = true;
+      setStatus("正在发送...", "");
+
+      try {
+        const response = await fetch(TARGET_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Print-Secret": CLIENT_SECRET
+          },
+          body: JSON.stringify({
+            text,
+            sentAt: new Date().toISOString()
+          })
+        });
+
+        const responseText = await response.text();
+        let responseData = null;
+        try {
+          responseData = responseText ? JSON.parse(responseText) : null;
+        } catch {
+          responseData = null;
+        }
+
+        if (!response.ok) {
+          const serverError = responseData?.error || responseText || response.statusText;
+          const stage = responseData?.stage ? `（阶段：${responseData.stage}）` : "";
+          throw new Error(`服务器返回 ${response.status}${stage}：${serverError}`);
+        }
+
+        setStatus("发送成功。", "success");
+      } catch (error) {
+        setStatus(`发送失败：${error.message || "请检查 IP、端口、服务状态或 CORS 设置。"}`, "error");
+      } finally {
+        sendButton.disabled = false;
+      }
+    });
+
+    updateCounter();
+  </script>
+</body>
+</html>
